@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
@@ -17,6 +18,8 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SystemMonitorWorker
 {
@@ -24,7 +27,7 @@ namespace SystemMonitorWorker
     {
         private readonly ILogger<Worker> _logger;
         private readonly HttpClient _httpClient;
-        private const string ApiBaseUrl = @"http://10.235.20.49:5293/api";
+        private const string ApiBaseUrl = @"http://10.235.20.49:5295/api";
         string password = string.Empty;
         string workingDirectory = @"C:\MEAI\Installer";
         string installerWorkingDirectory = @"C:\MEAI\Installations";
@@ -556,6 +559,7 @@ Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Se
                 try
                 {
                     var currentTime = DateTime.Now;
+                    await DailyTaskPage.ShowIfDueAsync(_logger);
                     await SyncEventsToApiAsync();
                     if (currentTime - lastSystemInfoSent >= systemInfoInterval)
                     {
@@ -2288,23 +2292,139 @@ Start-ScheduledTask -TaskName $taskName
         public static List<AntivirusInfo> GetAntivirusInfo(DeviceInfo device)
         {
             var antivirusInfo = new List<AntivirusInfo>();
-            var query = "SELECT * FROM AntivirusProduct";
 
-            // Create ManagementObjectSearcher for querying the SecurityCenter2 namespace
-            var arraySearcher = new ManagementObjectSearcher(@"\\.\root\SecurityCenter2", query);
-            foreach (ManagementObject obj in arraySearcher.Get())
+            DateTime? defenderLastUpdate = null;
+            string defenderSignatureVersion = "";
+
+            // Get actual Microsoft Defender signature information.
+            try
             {
-                antivirusInfo.Add(new AntivirusInfo
+                var startInfo = new ProcessStartInfo
                 {
-                    Hostname = Environment.MachineName,
-                    DisplayName = obj["displayName"].ToString(),
-                    ProductState = obj["productState"].ToString(),
-                    LastUpdate = obj["timestamp"].ToString(),
-                    Device = device
-                });
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -NonInteractive -Command -",
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var process = new Process { StartInfo = startInfo };
+                process.Start();
+
+                process.StandardInput.WriteLine(
+                    "Get-MpComputerStatus | Select-Object " +
+                    "AntivirusSignatureLastUpdated, AntivirusSignatureVersion | " +
+                    "ConvertTo-Json -Compress");
+
+                process.StandardInput.Close();
+
+                string output = process.StandardOutput.ReadToEnd();
+                string error = process.StandardError.ReadToEnd();
+
+                process.WaitForExit();
+
+                if (process.ExitCode == 0 &&
+                    !string.IsNullOrWhiteSpace(output))
+                {
+                    using var json = JsonDocument.Parse(output);
+                    var root = json.RootElement;
+
+                    defenderLastUpdate = root.TryGetProperty(
+                        "AntivirusSignatureLastUpdated", out var updated)
+                        ? ParseDefenderDate(updated)
+                        : null;
+
+                    defenderSignatureVersion = root.TryGetProperty(
+                        "AntivirusSignatureVersion", out var version)
+                            ? version.GetString() ?? ""
+                            : "";
+                }
+                else
+                {
+                    // Log the error rather than silently treating it as a valid update.
+                    Console.Error.WriteLine(
+                        $"Unable to read Defender status: {error}");
+                }
             }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(
+                    $"Defender status retrieval failed: {ex.Message}");
+            }
+
+            // Discover registered antivirus products.
+            const string query = "SELECT * FROM AntivirusProduct";
+
+            using var searcher = new ManagementObjectSearcher(
+                @"\\.\root\SecurityCenter2", query);
+
+            using var results = searcher.Get();
+
+            foreach (ManagementObject obj in results)
+            {
+                using (obj)
+                {
+                    string displayName =
+                        obj["displayName"]?.ToString() ?? "Unknown";
+
+                    string securityCenterTimestamp =
+                        obj["timestamp"]?.ToString() ?? "";
+
+                    bool isDefender = displayName.Contains(
+                        "Windows Defender",
+                        StringComparison.OrdinalIgnoreCase);
+
+                    antivirusInfo.Add(new AntivirusInfo
+                    {
+                        Hostname = Environment.MachineName,
+                        DisplayName = displayName,
+                        ProductState = obj["productState"]?.ToString() ?? "",
+                        LastUpdate = defenderLastUpdate?.ToString("yyyy-MM-dd HH:mm:ss")
+                                ?? securityCenterTimestamp,
+                        Device = device
+                    });
+                }
+            }
+
             return antivirusInfo;
         }
+
+        private static DateTime? ParseDefenderDate(JsonElement value)
+        {
+            if (value.ValueKind != JsonValueKind.String)
+                return null;
+
+            string? raw = value.GetString();
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+
+            // Legacy PowerShell JSON date: /Date(1792214414000)/
+            var match = Regex.Match(raw, @"^/?Date\((-?\d+)(?:[+-]\d{4})?\)/?$");
+
+            if (match.Success &&
+                long.TryParse(match.Groups[1].Value, out long milliseconds))
+            {
+                return DateTimeOffset
+                    .FromUnixTimeMilliseconds(milliseconds)
+                    .LocalDateTime;
+            }
+
+            // Standard ISO or other recognized date format
+            if (DateTimeOffset.TryParse(
+                raw,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeLocal,
+                out var parsed))
+            {
+                return parsed.LocalDateTime;
+            }
+
+            return null;
+        }
+
         [SupportedOSPlatform("windows")]
         public static string GetOUName(string objectName, bool isComputer = false)
         {

@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { APP_CONSTANTS } from "../store";
+import Navbar from "./Navbar";
 
 // --- Types ---
 type RawDevice = {
@@ -108,6 +109,47 @@ const formatDate = (dateString?: string) =>
     dateString ? new Date(dateString).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 // --- Sub-Components ---
+const LoadingDots = ({ fullScreen = true, backgroundColor = 'white' }) => {
+    const containerStyle = {
+        minHeight: fullScreen ? '100vh' : 'auto',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: backgroundColor
+    };
+
+    const dotStyle = {
+        width: '20px',
+        height: '20px',
+        borderRadius: '50%',
+        position: 'absolute' as const,
+        animation: 'waveMove 2.4s ease-in-out infinite'
+    };
+
+    return (
+        <>
+            <style>
+                {`
+          @keyframes waveMove {
+            0% { transform: translateX(0) scale(1); opacity: 1; }
+            25% { transform: translateX(40px) scale(1.2); opacity: 0.8; }
+            50% { transform: translateX(80px) scale(1); opacity: 1; }
+            75% { transform: translateX(40px) scale(0.8); opacity: 0.6; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+          }
+        `}
+            </style>
+            <div style={containerStyle}>
+                <div style={{ position: 'relative', width: '96px', height: '32px', display: 'flex', alignItems: 'center' }}>
+                    <div style={{ ...dotStyle, backgroundColor: '#3b82f6', animationDelay: '0s' }}></div>
+                    <div style={{ ...dotStyle, backgroundColor: '#facc15', animationDelay: '0.8s' }}></div>
+                    <div style={{ ...dotStyle, backgroundColor: '#22c55e', animationDelay: '1.6s' }}></div>
+                </div>
+            </div>
+        </>
+    );
+};
+
 const ProgressBar = ({ label, total, parts, onFilter }: {
     label: string; total: number;
     parts: [string, number, string, (d: EnrichedDevice) => boolean][];
@@ -147,7 +189,6 @@ const DistributionList = ({ title, items, onFilter }: {
             <h3>{title}</h3>
             <div className="dist-items">
                 {items.map(([name, count, filterFn]) => (
-                    // Added title attribute here
                     <button className="os" key={name} onClick={() => onFilter(`${title}: ${name}`, filterFn)} title={name}>
                         <span className="dist-label">{name}</span>
                         <div className="dist-track">
@@ -214,8 +255,9 @@ export default function ExecutiveDashboard() {
         };
     }, [devices]);
 
-    if (error) return <div className="ex-loading"><p>{error}</p></div>;
-    if (!devices || !stats) return <div className="ex-loading"><div className="spinner" /> Loading fleet intelligence…</div>;
+    // NEW LOADING STATE:
+    if (error) return <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh", color: COLORS.bad }}>{error}</div>;
+    if (!devices || !stats) return <LoadingDots backgroundColor={COLORS.bg} />;
 
     const applyFilter = (label: string, test: (d: EnrichedDevice) => boolean) => {
         setActiveFilter({ label, test });
@@ -246,8 +288,10 @@ export default function ExecutiveDashboard() {
         .sort((a, b) => b.issues.length - a.issues.length);
 
     return (
-        <main className="ex">
-            <style>{`
+        <>
+            <Navbar />
+            <main className="ex">
+                <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         
         .ex { 
@@ -257,10 +301,6 @@ export default function ExecutiveDashboard() {
           min-height: 100vh; 
           padding: 40px clamp(20px, 5vw, 60px); 
         }
-        
-        .ex-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-size: 16px; color: ${COLORS.textMute}; }
-        .spinner { width: 40px; height: 40px; border: 3px solid ${COLORS.mute}; border-top-color: ${COLORS.good}; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
-        @keyframes spin { to { transform: rotate(360deg); } }
 
         /* Typography */
         .ex h1, .ex h2, .ex h3 { margin: 0; color: ${COLORS.ink}; letter-spacing: -0.02em; }
@@ -325,11 +365,10 @@ export default function ExecutiveDashboard() {
         
        /* Distribution Lists */
         .dist-card { background: ${COLORS.bg}; padding: 20px; border-radius: 16px; height: 100%; }
-        .dist-items { display: flex; flex-direction: column; gap: 8px; } /* Increased gap from 4px to 8px */
+        .dist-items { display: flex; flex-direction: column; gap: 8px; }
         .os { display: flex; align-items: center; width: 100%; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; margin-left: -12px; width: calc(100% + 24px); }
         .os:hover { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
         
-        /* Updated Label: Removed nowrap, increased base width, allowed wrapping */
         .dist-label { flex: 0 0 130px; text-align: left; line-height: 1.3; color: ${COLORS.textMute}; }
         .os:hover .dist-label { color: ${COLORS.ink}; }
         
@@ -387,229 +426,228 @@ export default function ExecutiveDashboard() {
           border-radius: 4px; 
         }
       `}</style>
+                <header className="header-section">
+                    <h1>{actionItems.length ? `${actionItems.length} issues need attention` : "Fleet is in good shape"}</h1>
+                    <div className="metrics-cluster">
+                        <div className="metric"><span>Total Devices</span><b>{totalDevices}</b></div>
+                        <div className="metric"><span>Online Now</span><b style={{ color: COLORS.good }}>{countWhere(devices, (d) => (d.status || "").toLowerCase() === "connected")}</b></div>
 
-            <header className="header-section">
-                <h1>{actionItems.length ? `${actionItems.length} issues need attention` : "Fleet is in good shape"}</h1>
-                <div className="metrics-cluster">
-                    <div className="metric"><span>Total Devices</span><b>{totalDevices}</b></div>
-                    <div className="metric"><span>Online Now</span><b style={{ color: COLORS.good }}>{countWhere(devices, (d) => (d.status || "").toLowerCase() === "connected")}</b></div>
-
-                    {/* Changed this metric to a clickable button */}
-                    <button
-                        className="metric interactive-metric"
-                        onClick={() => applyFilter("Devices At Risk", (d) => d.issues.length > 0)}
-                        title="Click to view all devices at risk"
-                    >
-                        <span>At Risk</span>
-                        <b style={{ color: COLORS.bad }}>{countWhere(devices, (d) => d.issues.length > 0)}</b>
-                    </button>
-                </div>
-            </header>
-
-            <div className="dashboard-grid">
-                <section className="panel">
-                    <h2>Protection Coverage</h2>
-                    <ProgressBar
-                        label="EDR / Antivirus Status"
-                        total={totalDevices}
-                        onFilter={applyFilter}
-                        parts={[
-                            ["Protected", countWhere(devices, (d) => d.edr === "protected"), COLORS.good, (d) => d.edr === "protected"],
-                            ["Outdated", countWhere(devices, (d) => d.edr === "outdated"), COLORS.warn, (d) => d.edr === "outdated"],
-                            ["Turned Off", countWhere(devices, (d) => d.edr === "off"), COLORS.bad, (d) => d.edr === "off"],
-                            ["None Found", countWhere(devices, (d) => d.edr === "none"), COLORS.dark, (d) => d.edr === "none"],
-                        ]}
-                    />
-                    <ProgressBar
-                        label="Disk Encryption (BitLocker)"
-                        total={totalDevices}
-                        onFilter={applyFilter}
-                        parts={[
-                            ["Encrypted", countWhere(devices, (d) => d.bitlocker), COLORS.good, (d) => d.bitlocker],
-                            ["Not Encrypted", countWhere(devices, (d) => !d.bitlocker), COLORS.bad, (d) => !d.bitlocker],
-                        ]}
-                    />
-                    <ProgressBar
-                        label="Operating System Support"
-                        total={totalDevices}
-                        onFilter={applyFilter}
-                        parts={[
-                            ["Supported OS", totalDevices - win10Count, COLORS.good, (d) => !stats.isWin10(d)],
-                            ["Windows 10 (At Risk)", win10Count, COLORS.bad, stats.isWin10],
-                        ]}
-                    />
-
-                    <h2 style={{ marginTop: 40 }}>Warranty Runway</h2>
-                    <div className="runway">
-                        <button style={{ background: COLORS.dark }} onClick={() => applyFilter("Warranty expired", (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining < 0)}>
-                            <b>{countWhere(devices, (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining < 0)}</b> Expired
-                        </button>
-                        <button style={{ background: COLORS.bad }} onClick={() => applyFilter("Warranty ends within 15 days", inWarrantyWindow(0, 15))}>
-                            <b>{countWhere(devices, inWarrantyWindow(0, 15))}</b> &lt; 15 days
-                        </button>
-                        <button style={{ background: COLORS.warn }} onClick={() => applyFilter("Warranty ends in 15 to 30 days", inWarrantyWindow(15, 30))}>
-                            <b>{countWhere(devices, inWarrantyWindow(15, 30))}</b> 15 - 30 days
-                        </button>
-                        <button style={{ background: "#8A7A3A" }} onClick={() => applyFilter("Warranty ends in 1 to 3 months", inWarrantyWindow(30, 90))}>
-                            <b>{countWhere(devices, inWarrantyWindow(30, 90))}</b> 1 - 3 mos
+                        <button
+                            className="metric interactive-metric"
+                            onClick={() => applyFilter("Devices At Risk", (d) => d.issues.length > 0)}
+                            title="Click to view all devices at risk"
+                        >
+                            <span>At Risk</span>
+                            <b style={{ color: COLORS.bad }}>{countWhere(devices, (d) => d.issues.length > 0)}</b>
                         </button>
                     </div>
-                    <p className="legend-text">
-                        {countWhere(devices, (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining >= 90)} devices covered beyond 3 months.
-                        {" "}{countWhere(devices, (d) => d.warrantyDaysRemaining === null)} have no warranty data.
-                    </p>
+                </header>
+
+                <div className="dashboard-grid">
+                    <section className="panel">
+                        <h2>Protection Coverage</h2>
+                        <ProgressBar
+                            label="EDR / Antivirus Status"
+                            total={totalDevices}
+                            onFilter={applyFilter}
+                            parts={[
+                                ["Protected", countWhere(devices, (d) => d.edr === "protected"), COLORS.good, (d) => d.edr === "protected"],
+                                ["Outdated", countWhere(devices, (d) => d.edr === "outdated"), COLORS.warn, (d) => d.edr === "outdated"],
+                                ["Turned Off", countWhere(devices, (d) => d.edr === "off"), COLORS.bad, (d) => d.edr === "off"],
+                                ["None Found", countWhere(devices, (d) => d.edr === "none"), COLORS.dark, (d) => d.edr === "none"],
+                            ]}
+                        />
+                        <ProgressBar
+                            label="Disk Encryption (BitLocker)"
+                            total={totalDevices}
+                            onFilter={applyFilter}
+                            parts={[
+                                ["Encrypted", countWhere(devices, (d) => d.bitlocker), COLORS.good, (d) => d.bitlocker],
+                                ["Not Encrypted", countWhere(devices, (d) => !d.bitlocker), COLORS.bad, (d) => !d.bitlocker],
+                            ]}
+                        />
+                        <ProgressBar
+                            label="Operating System Support"
+                            total={totalDevices}
+                            onFilter={applyFilter}
+                            parts={[
+                                ["Supported OS", totalDevices - win10Count, COLORS.good, (d) => !stats.isWin10(d)],
+                                ["Windows 10 (At Risk)", win10Count, COLORS.bad, stats.isWin10],
+                            ]}
+                        />
+
+                        <h2 style={{ marginTop: 40 }}>Warranty Runway</h2>
+                        <div className="runway">
+                            <button style={{ background: COLORS.dark }} onClick={() => applyFilter("Warranty expired", (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining < 0)}>
+                                <b>{countWhere(devices, (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining < 0)}</b> Expired
+                            </button>
+                            <button style={{ background: COLORS.bad }} onClick={() => applyFilter("Warranty ends within 15 days", inWarrantyWindow(0, 15))}>
+                                <b>{countWhere(devices, inWarrantyWindow(0, 15))}</b> &lt; 15 days
+                            </button>
+                            <button style={{ background: COLORS.warn }} onClick={() => applyFilter("Warranty ends in 15 to 30 days", inWarrantyWindow(15, 30))}>
+                                <b>{countWhere(devices, inWarrantyWindow(15, 30))}</b> 15 - 30 days
+                            </button>
+                            <button style={{ background: "#8A7A3A" }} onClick={() => applyFilter("Warranty ends in 1 to 3 months", inWarrantyWindow(30, 90))}>
+                                <b>{countWhere(devices, inWarrantyWindow(30, 90))}</b> 1 - 3 mos
+                            </button>
+                        </div>
+                        <p className="legend-text">
+                            {countWhere(devices, (d) => d.warrantyDaysRemaining !== null && d.warrantyDaysRemaining >= 90)} devices covered beyond 3 months.
+                            {" "}{countWhere(devices, (d) => d.warrantyDaysRemaining === null)} have no warranty data.
+                        </p>
+                    </section>
+
+                    <section className="panel">
+                        <h2>Recommended Actions</h2>
+                        {actionItems.length > 0 ? (
+                            <ul className="act">
+                                {actionItems.map(([text, label, filterFn]) => (
+                                    <li key={text}>
+                                        <button onClick={() => applyFilter(label, filterFn)}>{text}</button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <div style={{ padding: "40px 20px", textAlign: "center", color: COLORS.textMute }}>
+                                <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
+                                <p>All clear! No immediate actions required.</p>
+                            </div>
+                        )}
+                    </section>
+                </div>
+
+                <section className="panel" style={{ marginBottom: 24 }}>
+                    <h2>Fleet Demographics</h2>
+                    <div className="dist-grid">
+                        <DistributionList
+                            title="Windows Versions"
+                            onFilter={applyFilter}
+                            items={stats.osVersions.map(([name, count]) => [name, count, (d) => `${d.osName} ${d.osVersion || ""}`.trim() === name])}
+                        />
+                        <DistributionList
+                            title="Hardware Age"
+                            onFilter={applyFilter}
+                            items={stats.ageGroups.map(([name, filterFn]) => [name, countWhere(devices, filterFn), filterFn])}
+                        />
+                        <DistributionList
+                            title="System Memory"
+                            onFilter={applyFilter}
+                            items={stats.ramGroups.map(([name, filterFn]) => [name, countWhere(devices, filterFn), filterFn])}
+                        />
+                        <DistributionList
+                            title="Top Models"
+                            onFilter={applyFilter}
+                            items={stats.topModels.map(([name, count]) => [name, count, (d) => `${d.make || "?"} ${d.model || ""}`.trim() === name])}
+                        />
+                    </div>
                 </section>
 
-                <section className="panel">
-                    <h2>Recommended Actions</h2>
-                    {actionItems.length > 0 ? (
-                        <ul className="act">
-                            {actionItems.map(([text, label, filterFn]) => (
-                                <li key={text}>
-                                    <button onClick={() => applyFilter(label, filterFn)}>{text}</button>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
+                <section className="panel" style={{ marginBottom: 24 }}>
+                    <h2>Department Breakdown</h2>
+                    <div style={{ overflowX: "auto" }}>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Department</th>
+                                    <th>Total Devices</th>
+                                    <th>EDR Protected</th>
+                                    <th>BitLocker</th>
+                                    <th>Expiring ≤ 3 mo</th>
+                                    <th>Flagged Issues</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {stats.depts.map((dept) => (
+                                    <tr key={dept.name}>
+                                        <td>
+                                            <button onClick={() => applyFilter(`Department: ${dept.name}`, (d) => d.dept === dept.name)}>
+                                                {dept.name}
+                                            </button>
+                                        </td>
+                                        <td style={{ fontWeight: 600 }}>{dept.total}</td>
+                                        <td>
+                                            <span className={dept.edrProtected === dept.total ? "chip good" : ""}>
+                                                {Math.round((dept.edrProtected / dept.total) * 100)}%
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className={dept.bitlockerEnabled === dept.total ? "chip good" : ""}>
+                                                {Math.round((dept.bitlockerEnabled / dept.total) * 100)}%
+                                            </span>
+                                        </td>
+                                        <td>{dept.expiringWarranty > 0 ? <strong style={{ color: COLORS.warn }}>{dept.expiringWarranty}</strong> : 0}</td>
+                                        <td>{dept.atRisk > 0 ? <strong style={{ color: COLORS.bad }}>{dept.atRisk}</strong> : 0}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section className="panel" id="explorer">
+                    <h2>Device Explorer ({displayedDevices.length})</h2>
+                    <div className="tools">
+                        <input
+                            placeholder="Search by hostname, user, department or model..."
+                            value={searchQuery}
+                            onChange={(e) => { setSearchQuery(e.target.value); setDisplayLimit(30); }}
+                            aria-label="Search devices"
+                        />
+                        {activeFilter && (
+                            <button className="tag" onClick={() => setActiveFilter(null)}>
+                                {activeFilter.label} <span style={{ opacity: 0.7, marginLeft: 4 }}>✕</span>
+                            </button>
+                        )}
+                    </div>
+                    <div style={{ overflowX: "auto" }}>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Device Name</th>
+                                    <th>Assigned User</th>
+                                    <th>Department</th>
+                                    <th>System</th>
+                                    <th>Hardware Model</th>
+                                    <th>Warranty Expiration</th>
+                                    <th>Identified Issues</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {displayedDevices.slice(0, displayLimit).map((device) => (
+                                    <tr key={device.hostname}>
+                                        <td><Link to={`/device/${encodeURIComponent(device.hostname)}`}>{device.hostname}</Link></td>
+                                        <td style={{ color: device.user ? COLORS.ink : COLORS.textMute }}>{device.user || "Unassigned"}</td>
+                                        <td>{device.dept}</td>
+                                        <td>{device.osName} <span style={{ color: COLORS.textMute, fontSize: 12 }}>{device.osVersion}</span></td>
+                                        <td>{device.make} {device.model}</td>
+                                        <td style={{ color: (device.warrantyDaysRemaining ?? 999) < 30 ? COLORS.bad : COLORS.ink }}>
+                                            {formatDate(device.endDate)}
+                                        </td>
+                                        <td>
+                                            {device.issues.length > 0
+                                                ? device.issues.map((issue) => <span className="chip" key={issue}>{issue}</span>)
+                                                : <span style={{ color: COLORS.textMute, fontSize: 13, fontWeight: 500 }}>Healthy</span>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {displayLimit < displayedDevices.length && (
+                        <div style={{ marginTop: 24, textAlign: "center" }}>
+                            <button className="tag secondary" onClick={() => setDisplayLimit(displayLimit + 50)}>
+                                Load 50 More Devices ↓
+                            </button>
+                        </div>
+                    )}
+                    {displayedDevices.length === 0 && (
                         <div style={{ padding: "40px 20px", textAlign: "center", color: COLORS.textMute }}>
-                            <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
-                            <p>All clear! No immediate actions required.</p>
+                            <p>No devices found matching your criteria. Try adjusting your filters or search query.</p>
                         </div>
                     )}
                 </section>
-            </div>
-
-            <section className="panel" style={{ marginBottom: 24 }}>
-                <h2>Fleet Demographics</h2>
-                <div className="dist-grid">
-                    <DistributionList
-                        title="Windows Versions"
-                        onFilter={applyFilter}
-                        items={stats.osVersions.map(([name, count]) => [name, count, (d) => `${d.osName} ${d.osVersion || ""}`.trim() === name])}
-                    />
-                    <DistributionList
-                        title="Hardware Age"
-                        onFilter={applyFilter}
-                        items={stats.ageGroups.map(([name, filterFn]) => [name, countWhere(devices, filterFn), filterFn])}
-                    />
-                    <DistributionList
-                        title="System Memory"
-                        onFilter={applyFilter}
-                        items={stats.ramGroups.map(([name, filterFn]) => [name, countWhere(devices, filterFn), filterFn])}
-                    />
-                    <DistributionList
-                        title="Top Models"
-                        onFilter={applyFilter}
-                        items={stats.topModels.map(([name, count]) => [name, count, (d) => `${d.make || "?"} ${d.model || ""}`.trim() === name])}
-                    />
-                </div>
-            </section>
-
-            <section className="panel" style={{ marginBottom: 24 }}>
-                <h2>Department Breakdown</h2>
-                <div style={{ overflowX: "auto" }}>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Department</th>
-                                <th>Total Devices</th>
-                                <th>EDR Protected</th>
-                                <th>BitLocker</th>
-                                <th>Expiring ≤ 3 mo</th>
-                                <th>Flagged Issues</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {stats.depts.map((dept) => (
-                                <tr key={dept.name}>
-                                    <td>
-                                        <button onClick={() => applyFilter(`Department: ${dept.name}`, (d) => d.dept === dept.name)}>
-                                            {dept.name}
-                                        </button>
-                                    </td>
-                                    <td style={{ fontWeight: 600 }}>{dept.total}</td>
-                                    <td>
-                                        <span className={dept.edrProtected === dept.total ? "chip good" : ""}>
-                                            {Math.round((dept.edrProtected / dept.total) * 100)}%
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <span className={dept.bitlockerEnabled === dept.total ? "chip good" : ""}>
-                                            {Math.round((dept.bitlockerEnabled / dept.total) * 100)}%
-                                        </span>
-                                    </td>
-                                    <td>{dept.expiringWarranty > 0 ? <strong style={{ color: COLORS.warn }}>{dept.expiringWarranty}</strong> : 0}</td>
-                                    <td>{dept.atRisk > 0 ? <strong style={{ color: COLORS.bad }}>{dept.atRisk}</strong> : 0}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section className="panel" id="explorer">
-                <h2>Device Explorer ({displayedDevices.length})</h2>
-                <div className="tools">
-                    <input
-                        placeholder="Search by hostname, user, department or model..."
-                        value={searchQuery}
-                        onChange={(e) => { setSearchQuery(e.target.value); setDisplayLimit(30); }}
-                        aria-label="Search devices"
-                    />
-                    {activeFilter && (
-                        <button className="tag" onClick={() => setActiveFilter(null)}>
-                            {activeFilter.label} <span style={{ opacity: 0.7, marginLeft: 4 }}>✕</span>
-                        </button>
-                    )}
-                </div>
-                <div style={{ overflowX: "auto" }}>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Device Name</th>
-                                <th>Assigned User</th>
-                                <th>Department</th>
-                                <th>System</th>
-                                <th>Hardware Model</th>
-                                <th>Warranty Expiration</th>
-                                <th>Identified Issues</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {displayedDevices.slice(0, displayLimit).map((device) => (
-                                <tr key={device.hostname}>
-                                    <td><Link to={`/device/${encodeURIComponent(device.hostname)}`}>{device.hostname}</Link></td>
-                                    <td style={{ color: device.user ? COLORS.ink : COLORS.textMute }}>{device.user || "Unassigned"}</td>
-                                    <td>{device.dept}</td>
-                                    <td>{device.osName} <span style={{ color: COLORS.textMute, fontSize: 12 }}>{device.osVersion}</span></td>
-                                    <td>{device.make} {device.model}</td>
-                                    <td style={{ color: (device.warrantyDaysRemaining ?? 999) < 30 ? COLORS.bad : COLORS.ink }}>
-                                        {formatDate(device.endDate)}
-                                    </td>
-                                    <td>
-                                        {device.issues.length > 0
-                                            ? device.issues.map((issue) => <span className="chip" key={issue}>{issue}</span>)
-                                            : <span style={{ color: COLORS.textMute, fontSize: 13, fontWeight: 500 }}>Healthy</span>}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                {displayLimit < displayedDevices.length && (
-                    <div style={{ marginTop: 24, textAlign: "center" }}>
-                        <button className="tag secondary" onClick={() => setDisplayLimit(displayLimit + 50)}>
-                            Load 50 More Devices ↓
-                        </button>
-                    </div>
-                )}
-                {displayedDevices.length === 0 && (
-                    <div style={{ padding: "40px 20px", textAlign: "center", color: COLORS.textMute }}>
-                        <p>No devices found matching your criteria. Try adjusting your filters or search query.</p>
-                    </div>
-                )}
-            </section>
-        </main>
+            </main>
+        </>
     );
 }

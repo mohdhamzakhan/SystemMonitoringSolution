@@ -628,14 +628,20 @@ namespace SystemMonitorAPI.Controllers
                         Hostname = key.Hostname,
                         Identifier = key.Identifier,
                         PasswordId = key.PasswordId,
-                        RecoveryKey = key.RecoveryKey
+                        RecoveryKey = key.RecoveryKey,
+                        Archived = false // Ensure new records start as unarchived
                     });
                 }
                 else
                 {
-                    // OPTIONAL: update fields if they can change
                     existingBitlocker.PasswordId = key.PasswordId;
                     existingBitlocker.RecoveryKey = key.RecoveryKey;
+
+                    // Unarchive the key if it was previously archived
+                    if (existingBitlocker.Archived == true)
+                    {
+                        existingBitlocker.Archived = false;
+                    }
                 }
             }
 

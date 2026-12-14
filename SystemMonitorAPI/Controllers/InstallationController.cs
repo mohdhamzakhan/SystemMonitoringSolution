@@ -65,6 +65,7 @@ namespace SystemMonitorAPI.Controllers
                     su.UpdateInfo.UpdateType,
                     su.UpdateInfo.TargetVersion,
                     su.UpdateInfo.Priority,
+                    su.UpdateInfo.IsLocal,
                     su.SystemID
                 })
                 .ToListAsync();
@@ -92,6 +93,7 @@ namespace SystemMonitorAPI.Controllers
                 update.UpdateType,
                 update.TargetVersion,
                 update.Priority,
+                update.IsLocal,
                 update.SystemID
             });
 
